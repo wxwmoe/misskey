@@ -1,0 +1,110 @@
+diff --git a/packages/backend/src/config.ts b/packages/backend/src/config.ts
+index 09435ce..c2eee9c 100644
+--- a/packages/backend/src/config.ts
++++ b/packages/backend/src/config.ts
+@@ -112,6 +112,8 @@ type Source = {
+ 	inboxJobMaxAttempts?: number;
+ 
+ 	mediaProxy?: string;
++	// WebSocket host -> source string -> target string.
++	streamingMediaHosts?: Record<string, Record<string, string>> | null;
+ 	videoThumbnailGenerator?: string;
+ 
+ 	perChannelMaxNoteCacheCount?: number;
+@@ -212,6 +214,7 @@ export type Config = {
+ 	frontendEmbedManifestExists: boolean;
+ 	rootDir: string;
+ 	mediaProxy: string;
++	streamingMediaHosts: NonNullable<Source['streamingMediaHosts']>;
+ 	externalMediaProxyEnabled: boolean;
+ 	videoThumbnailGenerator: string | null;
+ 	redis: RedisOptionsResolved;
+@@ -287,6 +290,14 @@ export function loadConfig(): Config {
+ 		: null;
+ 	const internalMediaProxy = `${scheme}://${host}/proxy`;
+ 	const redis = convertRedisOptions(config.redis, host);
++	const streamingMediaHosts = config.streamingMediaHosts ?? {};
++	if (typeof streamingMediaHosts !== 'object' || Array.isArray(streamingMediaHosts)
++		|| Object.entries(streamingMediaHosts).some(([hostname, replacements]) =>
++			!hostname.trim() || replacements == null || typeof replacements !== 'object' || Array.isArray(replacements)
++			|| Object.entries(replacements).some(([source, target]) => !source.trim() || typeof target !== 'string' || !target.trim()),
++		)) {
++		throw new Error('streamingMediaHosts must map WebSocket hosts to source-to-target mappings with non-empty string keys and values.');
++	}
+ 
+ 	return {
+ 		version,
+@@ -345,6 +356,7 @@ export function loadConfig(): Config {
+ 		deliverJobMaxAttempts: config.deliverJobMaxAttempts,
+ 		inboxJobMaxAttempts: config.inboxJobMaxAttempts,
+ 		mediaProxy: externalMediaProxy ?? internalMediaProxy,
++		streamingMediaHosts,
+ 		externalMediaProxyEnabled: externalMediaProxy !== null && externalMediaProxy !== internalMediaProxy,
+ 		videoThumbnailGenerator: config.videoThumbnailGenerator ?
+ 			config.videoThumbnailGenerator.endsWith('/') ? config.videoThumbnailGenerator.substring(0, config.videoThumbnailGenerator.length - 1) : config.videoThumbnailGenerator
+diff --git a/packages/backend/src/server/api/StreamingApiServerService.ts b/packages/backend/src/server/api/StreamingApiServerService.ts
+index 8a317bd..fcb2cbc 100644
+--- a/packages/backend/src/server/api/StreamingApiServerService.ts
++++ b/packages/backend/src/server/api/StreamingApiServerService.ts
+@@ -87,6 +87,7 @@ export class StreamingApiServerService {
+ 			this.moduleRef.registerRequestByContextId<ConnectionRequest>({
+ 				user,
+ 				token: app,
++				host: request.headers.host,
+ 			}, contextId);
+ 			const stream = await this.moduleRef.create(MainStreamConnection, contextId);
+ 
+diff --git a/packages/backend/src/server/api/stream/Connection.ts b/packages/backend/src/server/api/stream/Connection.ts
+index 7f15c3a..23438e3 100644
+--- a/packages/backend/src/server/api/stream/Connection.ts
++++ b/packages/backend/src/server/api/stream/Connection.ts
+@@ -6,6 +6,8 @@
+ import * as WebSocket from 'ws';
+ import { ContextIdFactory, ModuleRef, REQUEST } from '@nestjs/core';
+ import { Inject, Injectable, Scope } from '@nestjs/common';
++import { DI } from '@/di-symbols.js';
++import type { Config } from '@/config.js';
+ import { isJsonObject } from '@/misc/json-value.js';
+ import type { JsonObject, JsonValue } from '@/misc/json-value.js';
+ import { ChannelMutingService } from '@/core/ChannelMutingService.js';
+@@ -51,6 +53,7 @@ export default class Connection {
+ 	public user?: MiUser;
+ 	public token?: MiAccessToken;
+ 	private wsConnection: WebSocket.WebSocket;
++	private mediaHostReplacements: [string, string][] = [];
+ 	public subscriber: StreamEventEmitter;
+ 	private channels: Map<string, Channel> = new Map();
+ 	private subscribingNotes: Partial<Record<string, number>> = {};
+@@ -72,9 +75,15 @@ export default class Connection {
+ 		private channelMutingService: ChannelMutingService,
+ 		@Inject(REQUEST)
+ 		request: ConnectionRequest,
++		@Inject(DI.config)
++		config: Config,
+ 	) {
+ 		if (request.user) this.user = request.user;
+ 		if (request.token) this.token = request.token;
++		const host = request.host?.replace(/:[0-9]+$/, '').toLowerCase();
++		if (host && Object.hasOwn(config.streamingMediaHosts, host)) {
++			this.mediaHostReplacements = Object.entries(config.streamingMediaHosts[host]);
++		}
+ 	}
+ 
+ 	@bindThis
+@@ -259,6 +268,10 @@ export default class Connection {
+ 		this.wsConnection.send(JSON.stringify({
+ 			type: type,
+ 			body: payload,
++		}, this.mediaHostReplacements.length === 0 ? undefined : (_key, value) => {
++			return typeof value === 'string'
++				? this.mediaHostReplacements.reduce((text, [source, target]) => text.replaceAll(source, () => target), value)
++				: value;
+ 		}));
+ 	}
+ 
+@@ -390,4 +403,5 @@ export default class Connection {
+ export interface ConnectionRequest {
+ 	user: MiUser | null | undefined,
+ 	token: MiAccessToken | null | undefined,
++	host?: string,
+ }
