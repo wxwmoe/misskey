@@ -1,8 +1,6 @@
-diff --git a/packages/backend/src/config.ts b/packages/backend/src/config.ts
-index 09435ce..c2eee9c 100644
 --- a/packages/backend/src/config.ts
 +++ b/packages/backend/src/config.ts
-@@ -112,6 +112,8 @@ type Source = {
+@@ -112,6 +112,8 @@
  	inboxJobMaxAttempts?: number;
  
  	mediaProxy?: string;
@@ -11,7 +9,7 @@ index 09435ce..c2eee9c 100644
  	videoThumbnailGenerator?: string;
  
  	perChannelMaxNoteCacheCount?: number;
-@@ -212,6 +214,7 @@ export type Config = {
+@@ -212,6 +214,7 @@
  	frontendEmbedManifestExists: boolean;
  	rootDir: string;
  	mediaProxy: string;
@@ -19,7 +17,7 @@ index 09435ce..c2eee9c 100644
  	externalMediaProxyEnabled: boolean;
  	videoThumbnailGenerator: string | null;
  	redis: RedisOptionsResolved;
-@@ -287,6 +290,14 @@ export function loadConfig(): Config {
+@@ -287,6 +290,14 @@
  		: null;
  	const internalMediaProxy = `${scheme}://${host}/proxy`;
  	const redis = convertRedisOptions(config.redis, host);
@@ -34,7 +32,7 @@ index 09435ce..c2eee9c 100644
  
  	return {
  		version,
-@@ -345,6 +356,7 @@ export function loadConfig(): Config {
+@@ -345,6 +356,7 @@
  		deliverJobMaxAttempts: config.deliverJobMaxAttempts,
  		inboxJobMaxAttempts: config.inboxJobMaxAttempts,
  		mediaProxy: externalMediaProxy ?? internalMediaProxy,
@@ -42,11 +40,9 @@ index 09435ce..c2eee9c 100644
  		externalMediaProxyEnabled: externalMediaProxy !== null && externalMediaProxy !== internalMediaProxy,
  		videoThumbnailGenerator: config.videoThumbnailGenerator ?
  			config.videoThumbnailGenerator.endsWith('/') ? config.videoThumbnailGenerator.substring(0, config.videoThumbnailGenerator.length - 1) : config.videoThumbnailGenerator
-diff --git a/packages/backend/src/server/api/StreamingApiServerService.ts b/packages/backend/src/server/api/StreamingApiServerService.ts
-index 8a317bd..fcb2cbc 100644
 --- a/packages/backend/src/server/api/StreamingApiServerService.ts
 +++ b/packages/backend/src/server/api/StreamingApiServerService.ts
-@@ -87,6 +87,7 @@ export class StreamingApiServerService {
+@@ -87,6 +87,7 @@
  			this.moduleRef.registerRequestByContextId<ConnectionRequest>({
  				user,
  				token: app,
@@ -54,29 +50,26 @@ index 8a317bd..fcb2cbc 100644
  			}, contextId);
  			const stream = await this.moduleRef.create(MainStreamConnection, contextId);
  
-diff --git a/packages/backend/src/server/api/stream/Connection.ts b/packages/backend/src/server/api/stream/Connection.ts
-index 7f15c3a..23438e3 100644
 --- a/packages/backend/src/server/api/stream/Connection.ts
 +++ b/packages/backend/src/server/api/stream/Connection.ts
-@@ -6,6 +6,8 @@
- import * as WebSocket from 'ws';
+@@ -8,6 +8,7 @@
  import { ContextIdFactory, ModuleRef, REQUEST } from '@nestjs/core';
  import { Inject, Injectable, Scope } from '@nestjs/common';
-+import { DI } from '@/di-symbols.js';
+ import { DI } from '@/di-symbols.js';
 +import type { Config } from '@/config.js';
  import { isJsonObject } from '@/misc/json-value.js';
  import type { JsonObject, JsonValue } from '@/misc/json-value.js';
  import { ChannelMutingService } from '@/core/ChannelMutingService.js';
-@@ -51,6 +53,7 @@ export default class Connection {
+@@ -55,6 +56,7 @@
  	public user?: MiUser;
  	public token?: MiAccessToken;
  	private wsConnection: WebSocket.WebSocket;
 +	private mediaHostReplacements: [string, string][] = [];
+ 	private messageQueue = promiseLimit<void>(1);
  	public subscriber: StreamEventEmitter;
  	private channels: Map<string, Channel> = new Map();
- 	private subscribingNotes: Partial<Record<string, number>> = {};
-@@ -72,9 +75,15 @@ export default class Connection {
- 		private channelMutingService: ChannelMutingService,
+@@ -79,9 +81,15 @@
+ 		private meta: MiMeta,
  		@Inject(REQUEST)
  		request: ConnectionRequest,
 +		@Inject(DI.config)
@@ -91,7 +84,7 @@ index 7f15c3a..23438e3 100644
  	}
  
  	@bindThis
-@@ -259,6 +268,10 @@ export default class Connection {
+@@ -285,6 +293,10 @@
  		this.wsConnection.send(JSON.stringify({
  			type: type,
  			body: payload,
@@ -102,7 +95,7 @@ index 7f15c3a..23438e3 100644
  		}));
  	}
  
-@@ -390,4 +403,5 @@ export default class Connection {
+@@ -424,4 +436,5 @@
  export interface ConnectionRequest {
  	user: MiUser | null | undefined,
  	token: MiAccessToken | null | undefined,
