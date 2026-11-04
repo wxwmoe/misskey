@@ -84,17 +84,17 @@
  	}
  
  	@bindThis
-@@ -285,6 +293,10 @@
- 		this.wsConnection.send(JSON.stringify({
+@@ -287,6 +295,10 @@
+ 		const message = JSON.stringify({
  			type: type,
  			body: payload,
 +		}, this.mediaHostReplacements.length === 0 ? undefined : (_key, value) => {
 +			return typeof value === 'string'
 +				? this.mediaHostReplacements.reduce((text, [source, target]) => text.replaceAll(source, () => target), value)
 +				: value;
- 		}));
- 	}
+ 		});
  
+ 		// 受信が追いつかないクライアントのために送信バッファを溜め続けないよう、閾値を超えたら切断して再接続させる
 @@ -424,4 +436,5 @@
  export interface ConnectionRequest {
  	user: MiUser | null | undefined,

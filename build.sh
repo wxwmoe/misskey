@@ -1,6 +1,6 @@
 #!/bin/bash
 set -e
-MISSKEY_VERSION="2026.10.0"
+MISSKEY_VERSION="2026.10.1"
 
 # 预校验
 if [[ $# -gt 1 || ( $# -eq 1 && $1 != --check && $1 != --no-cache ) ]]; then
